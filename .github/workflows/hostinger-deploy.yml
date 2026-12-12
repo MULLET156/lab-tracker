@@ -1,11 +1,11 @@
 name: Hostinger deploy
-# The old PHP app lives in hostinger/. Hostinger's Git auto-deploy follows the `hostinger`
-# branch, which holds hostinger/'s files at its top: this keeps that branch in step with main.
-# Hostinger then publishes it within a minute (only that branch, never the module).
+# Hostinger's Git auto-deploy follows the `hostinger` branch: this keeps it in step with main,
+# with the app's files only (not .github/, CLAUDE.md or .gitattributes). Hostinger then publishes
+# it within a minute. (The Lab Tracker module for the office is in dental-office-suite, modules/lab.)
 on:
   push:
     branches: [main]
-    paths: ["hostinger/**", ".github/workflows/hostinger-deploy.yml"]
+    paths-ignore: ["CLAUDE.md", ".github/workflows/design-check.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,13 +18,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - name: Update the hostinger branch from hostinger/
+      - name: Update the hostinger branch from main (app files only)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # One commit on top of the branch with hostinger/'s files at its root (no history rewrite).
+          # One commit on top of the branch with the app's files (no history rewrite).
           git fetch origin hostinger:hostinger 2>/dev/null || true
-          TREE=$(git rev-parse "HEAD:hostinger")
+          # The app's files: everything on main but the repo's own housekeeping.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/deploy-index"
+          git read-tree HEAD
+          git rm -rq --cached --ignore-unmatch .github CLAUDE.md .gitattributes
+          TREE=$(git write-tree)
+          unset GIT_INDEX_FILE
           if git rev-parse -q --verify hostinger >/dev/null; then
             [ "$(git rev-parse hostinger^{tree})" = "$TREE" ] && { echo "The hostinger branch is already up to date."; exit 0; }
             C=$(git commit-tree "$TREE" -p hostinger -m "Deploy ${GITHUB_SHA:0:7}: $(git log -1 --format=%s)")
