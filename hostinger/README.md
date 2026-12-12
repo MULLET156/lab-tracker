@@ -22,7 +22,7 @@ Requirements: Hostinger web hosting with PHP 8.1 or newer and MySQL.
 
 ## What this app stores, and why
 
-**All data access is in one file, `data.php`.** `api.php` (the page), `od-sync.php` (Open Dental sync) and `tdc-tiles.php` (Dashboard tiles) only call its functions, so when the tracker becomes a TDC Office module (TDC-Office-Plan PLAN.md, phase 6) that's the one file to replace. On the page, `index.html` reads and writes only through its `TDC` data adapter.
+**All data access is in one file, `data.php`.** `api.php` (the page), `od-sync.php` (Open Dental sync) and `tdc-tiles.php` (Dashboard tiles) only call its functions, so when the tracker becomes a TDC Office module (dental-office-suite plan/PLAN.md, phase 6) that's the one file to replace. On the page, `index.html` reads and writes only through its `TDC` data adapter.
 
 Cases, labs, settings and photos are JSON documents in one table (`tdc_docs`):
 
