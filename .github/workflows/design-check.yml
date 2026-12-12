@@ -1,8 +1,7 @@
-# Design check (dental-office-suite plan/DESIGN.md §9) for the old PHP app in hostinger/: the shared files
+# Design check (dental-office-suite plan/DESIGN.md §9) for this app: the shared files
 # must match dental-office-suite plan/brand, and the app must not load fonts from an outside site.
 # If it fails: copy brand/tdc-shared.css and brand/tdc-shared.js from
-# https://github.com/MULLET156/dental-office-suite (folder plan/brand) into hostinger/ (next to index.html). Never edit them here.
-# (The module itself uses the Dashboard's /shared/ files: see Module tests.)
+# https://github.com/MULLET156/dental-office-suite (folder plan/brand) next to index.html. Never edit them here.
 name: Design check
 on:
   pull_request:
@@ -14,9 +13,6 @@ permissions:
 jobs:
   shared-files:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: hostinger
     steps:
       - uses: actions/checkout@v4
       - name: Shared files match dental-office-suite plan/brand
@@ -27,7 +23,7 @@ jobs:
           for f in tdc-shared.css tdc-shared.js; do
             curl -fsSL "$base/$f" -o "/tmp/$f"
             if ! cmp -s "$f" "/tmp/$f"; then
-              echo "::error file=hostinger/$f::$f differs from dental-office-suite plan/brand/$f. Copy it from dental-office-suite plan/brand; don't edit it here."
+              echo "::error file=$f::$f differs from dental-office-suite plan/brand/$f. Copy it from dental-office-suite plan/brand; don't edit it here."
               diff -u "/tmp/$f" "$f" | head -40 || true
               bad=1
             fi
@@ -40,7 +36,7 @@ jobs:
         run: |
           bad=0
           if grep -nE 'fonts\.(googleapis|gstatic)\.com|use\.typekit|fonts\.bunny' index.html; then
-            echo "::error file=hostinger/index.html::Fonts must come from fonts/ in this app, not an outside site (DESIGN.md §3)."; bad=1; fi
-          grep -q 'href="tdc-shared.css"' index.html || { echo "::error file=hostinger/index.html::index.html must link tdc-shared.css"; bad=1; }
-          grep -q 'src="tdc-shared.js"' index.html || { echo "::error file=hostinger/index.html::index.html must load tdc-shared.js"; bad=1; }
+            echo "::error file=index.html::Fonts must come from fonts/ in this app, not an outside site (DESIGN.md §3)."; bad=1; fi
+          grep -q 'href="tdc-shared.css"' index.html || { echo "::error file=index.html::index.html must link tdc-shared.css"; bad=1; }
+          grep -q 'src="tdc-shared.js"' index.html || { echo "::error file=index.html::index.html must load tdc-shared.js"; bad=1; }
           exit $bad

@@ -1,69 +1,98 @@
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MULLET156/dental-office-suite/main/plan/brand/suite/logo-horizontal-dark.svg"><img src="https://raw.githubusercontent.com/MULLET156/dental-office-suite/main/plan/brand/suite/logo-horizontal.svg" alt="Dental Office Suite" height="56"></picture></p>
+# TDC Lab Tracker
 
-# Lab Tracker
+> **The old Lab Tracker.** The new one is the module at the top of this repo ([README](../README.md)): cases straight from Open Dental, one login with the Dental Dashboard. Staff keep using this Hostinger app until the switch. Hostinger publishes the `hostinger` branch, which `.github/workflows/hostinger-deploy.yml` makes from this folder on every merge to `main`.
 
-> **Installing the whole suite for a practice?** Use the one install guide: [installer/INSTALL.md](https://github.com/MULLET156/dental-office-suite/blob/main/installer/INSTALL.md) in dental-office-suite. This README is for running and developing the Lab Tracker on its own.
+Lab case tracking for Toledo Dental Care: in-house and outside-lab cases, step checklists, due dates, labs and materials. Staff sign in with one office password; cases, labs and settings are stored in a MySQL database on Hostinger.
 
-Lab cases for the office, inside the Dental Dashboard with one login: every lab case comes straight from Open Dental (through the gateway), with the tracker's own checklist, notes, photos, labels and lab slips on top. It replaces the old Lab Tracker website on Hostinger (kept in [`hostinger/`](hostinger/README.md) until the switch; staff use it until then).
+No patient data, passwords or database logins belong in this repository. They live only in the Hostinger database and in `config.php` on the server.
 
-- Module id `lab`, port `3105`, image `ghcr.io/mullet156/lab-tracker`.
-- Node.js 20+ built-ins only. Open Dental only through the gateway, with this module's own key (`lab` preset), using the shared `vendor/opendental-core`.
-- Follows [CONTRACT.md](https://github.com/MULLET156/dental-office-suite/blob/main/plan/CONTRACT.md) and [DESIGN.md](https://github.com/MULLET156/dental-office-suite/blob/main/plan/DESIGN.md).
+## Files
 
-## What it does (0.25.0)
+| File | What it is |
+|---|---|
+| `index.html` | The tracker itself (the page staff open). |
+| `api.php` | Saves and loads data for the page, and handles the office password. |
+| `data.php` | **All database access**: connecting, creating the tables on first use, reading and writing. Blocked from the web. |
+| `config.sample.php` | Template for `config.php`, which holds the office password and database login. `config.php` is never committed. |
+| `od-sync.php` | Optional link to Open Dental. Only the office's Open Dental gateway can use it (every request is signed with `OD_SYNC_SECRET`). |
+| `tdc-tiles.php` | Optional tiles for the Dental Dashboard (`/tdc/tiles/due-week`, `late`, `to-check`). Only the Dashboard's server can read them, with `TILE_TOKEN`. Counts, case types and dates only, never patient names. |
+| `.htaccess` | Forces HTTPS and keeps `config.php`, `data.php` and the `.git` folder private. |
 
-0.25.0: the module's **Settings** opens from **Dashboard → Settings → Apps → Lab Tracker** (owners and admins; the module has no Settings button of its own). Home tiles show a number and a short label ("2 late cases"), most important first, with the case type, lab and date but **no patient names** unless an owner turns names on in Dashboard → Settings → Office.
+Requirements: Hostinger web hosting with PHP 8.1 or newer and MySQL.
 
+## What this app stores, and why
 
-0.24.0: **case types switch on and off** in Settings → Case types (one at a time, or a whole group). An off type isn't offered for new cases or in Case details; cases that already have it keep it.
+**All data access is in one file, `data.php`.** `api.php` (the page), `od-sync.php` (Open Dental sync) and `tdc-tiles.php` (Dashboard tiles) only call its functions, so when the tracker becomes a TDC Office module (dental-office-suite plan/PLAN.md, phase 6) that's the one file to replace. On the page, `index.html` reads and writes only through its `TDC` data adapter.
 
+Cases, labs, settings and photos are JSON documents in one table (`tdc_docs`):
 
-It works like the Hostinger app (0.23.0): the same board groups, one checklist per case that saves when you tick it, and the case page in the same order.
+| Collection | What's in it | Why |
+|---|---|---|
+| `cases` | Patient as first initial and last name, optional chart number and Open Dental patient number, case type, teeth, shade, material, lab, doctor, dates (sent, due back, delivery), step checklist with who checked each step, notes, lab messages, history | Following each case from scan to delivery |
+| `photos` | Case photos | Sending to the lab and comparing at delivery |
+| `labs` | Outside labs: contact details, website login, turnaround | Sending cases and checking status |
+| `settings` | Case types, steps, materials, doctors, shades, team initials, logo | Setup choices |
 
+Other tables, none with patient information:
 
-- **Cases made here (in-house)** work like the Hostinger app's: no "sent", their case type's steps are the progress, the date is "Ready by", and they're ready when every step is done (then **Mark it ready in Open Dental** records sent, received and checked at once, with the seat appointment's note). Which Open Dental labs are made here is set in **Settings → Labs made here** (at first: any lab named In-House, CEREC or starting with TDC). Cases made here that were received in Open Dental and made before a cut-off date (1 Oct 2026, changeable in Settings → Clean up) count as delivered.
-- **Status tiles** as in the Hostinger app: Active (being made here) · Sent out · Overdue (with the 911 count) · Ready to deliver · On hold. Tapping one filters the list; on phones they are the bottom tab bar.
-- **Cases:** every lab case in Open Dental that isn't delivered, grouped as in the Hostinger app: 911 (not finished, patient in within 2 days), Needs new delivery date, Overdue, Ready to deliver, Next 7 days, Later, No due date; rush cases first. A case leaves the board when its delivery (seat) appointment is set Complete in Open Dental, or when you mark it delivered. Each row: case type, teeth, lab, where an outside case is (Not sent · Sent · At lab · Back), Rush, Tight, "Next: … · Last: …", the due and delivery dates and "2/5 steps". **Search as you type**, a lab filter, and **Group by** Due date · Case type · Lab (remembered on the device).
-- **Case page,** in the Hostinger app's order: the delivery appointment (with 911, Needs new delivery date or Tight), **Mark delivered · Put on hold · Cancel case**, then **Steps**: one checklist with a progress bar that saves when you tick a box. Cases made here have their case type's steps; when the last one is ticked it asks to mark the case ready in Open Dental (sent, received and checked at once, plus the delivery appointment's note). Outside labs have the Hostinger app's list: Rx & scans sent, **Shipped / uploaded**, Lab confirmed received, **Back in office**, **Checked & ready to deliver**. The three in bold are kept in Open Dental: ticking one asks to confirm, saves it with the office time and reads it back (ticking a later one records the missing ones before it). "Add a check" adds a step to one case. Then Print label, Lab slip (PDF), New case for this patient, Linked cases, the lab (phone, instructions from Open Dental), Lab communication, Case details (saved when you leave a field), History and Photos.
-- **Dashboard tiles:** Due back this week, Late, Received not checked.
-- **New case:** find the patient, choose who makes it (in-house first) and the doctor, the due date, the seat appointment (one of the patient's scheduled ones) and the lab instructions, plus the case type, teeth and Rush. After a confirm step the case is made **in Open Dental** (so it shows there and on the Daysheet) and read back; the tracker's fields are saved here.
-- **The tracker's own fields** on each case, kept in the module (not Open Dental): case type, teeth, shade, material and the type's other details, rush, on hold, remake, lab case #, tracking #, notes, lab messages and history. In-house cases get their case type's steps as a checklist (who checked each step and when); outside labs get the steps Open Dental doesn't keep. Each row on the board shows the case type, teeth, lab, Rush / Remake / On hold, "Next: … · Last: …", and the checklist progress ("2/6 steps").
-- **Settings → Import from the Hostinger app** (owners and admins): choose the Hostinger app's *Full backup (.json)*. Each tracker case is matched to its Open Dental lab case: cases the old Open Dental sync made are looked up by their key through the gateway (when the gateway has `LAB_SYNC_SECRET`), the rest by patient number, lab and dates. You see the matches, the open cases with no match and what stays behind **before** anything is saved; then **Import** copies the tracker's own fields and the office's case types, steps and lists. Names, chart numbers, birth dates and lab website logins are not copied. Delete the backup file from your computer afterwards: it has patient names and the labs' website passwords.
-- **Settings** (owners and admins): edit the case types (name, group, steps, details asked for), add or remove one, the outside-lab steps, materials, shades and the default doctor for New case. Each list can go back to the standard one.
-- **Photos** on each case: add (JPEG, PNG or WebP, up to 12 MB, 30 per case), view, delete (asks first). They're kept in `data/photos/` on the office server, never on Hostinger.
-- **Photos from the Hostinger app:** after the cases, Settings → Photos from the Hostinger app takes the Hostinger app's *Photos for the new Lab Tracker (.json)* files (about 20 MB each) and puts each photo on its imported case. Importing a file twice adds nothing.
-- **Case label** for the box or bin, as in the Hostinger app: the same label printers and sizes (DYMO, Brother, Zebra / Rollo, remembered on the device), with a QR code that opens the case. `public/qr.js` is the Dashboard's QR maker, for the browser.
-- **Cancel this case** (asks first, with an optional reason): Open Dental never deletes lab cases, so "CANCELLED – <reason> (date, who)" goes at the top of its instructions in Open Dental, read back, and the case leaves the board. A case whose instructions already start with CANCELLED (cancelled in Open Dental itself) shows as cancelled and is off the board too.
-- **Mark delivered** (or **Already delivered** on an older open case) takes it off the board now, for a case with no seat appointment to complete; **Put it back on the board** undoes it. **Settings → Clean up** finds every case made more than 3, 6 or 12 months ago that is still on the board and marks them delivered at once, after showing the list. None of this changes Open Dental. Delivered cases from the Hostinger app come over delivered.
-- **Labs page:** every lab in Open Dental with its phone, fax, email and address, its turnarounds, how it did in the last 12 months (cases back, average and longest days, late returns), and its open cases. Contacts are kept in Open Dental (Lists → Laboratories); the labs' website logins stay behind on Hostinger.
-- **Linked cases**, as in the Hostinger app: link a case to another of the same patient's lab cases (a crown and its abutment, upper and lower), both ways, with a Linked chip on the board. The import brings links over when both cases matched.
-- **Lab slip (PDF)** on every case, the same slip as the Hostinger app (US Letter, built with built-ins): patient and Pt #, case type, teeth, lab, details, dates, doctor, lab case #, tracking #, rush, remake, instructions, notes and the steps. The office name at the top is set in Settings. No birth date.
+| Table | What's in it | Why |
+|---|---|---|
+| `tdc_meta` | A change counter | Open pages know when to refresh |
+| `tdc_tokens` | Hashes of sign-in cookies, with their expiry | Staying signed in |
+| `tdc_fails` | IP address and time of wrong passwords, kept 15 minutes | Slowing down password guessing |
+| `tdc_secrets` | The Dashboard tile code | Dashboard tiles |
+| `tdc_sync_seen` | Signatures of Open Dental sync requests, kept 10 minutes | Each request is accepted once |
+| `tdc_tile_hits` | Times of tile requests, kept 1 minute | Rate limit |
 
-## Try it on a Windows laptop with the demo Open Dental
+**Patient information is kept to the minimum.** No phone, address, insurance or email is stored. Date of birth is no longer entered and isn't imported; older cases may still have one from before (shown only on that case and its lab slip). This app runs on Hostinger, which has no BAA, so **no new patient fields are added**. It stays live on Hostinger until the switch to the Lab Tracker module (this repo's top folder, phase 6), whose cases come from Open Dental through the gateway.
 
-1. In **opendental-claude**, double-click `start-demo.cmd` (or `npm run demo`). It starts the demo Open Dental and the gateway, and prints test keys. Note the `lab` one.
-2. In the Dashboard: **Settings → Modules → Add a module**: id `lab`, address `http://127.0.0.1:3105`. Copy the secret it shows.
-3. In this folder, copy `.env.example` to `.env`. Paste the secret after `MODULE_SECRET=` and the lab test key after `GATEWAY_KEY=`.
-4. Double-click `start.cmd`, then open the Lab Tracker in the Dashboard.
+## Set up on Hostinger
 
-Before every merge: `npm test` here, and from the Dashboard folder `node scripts\check-module.js http://127.0.0.1:3105 --env <path to this .env>`.
+1. **Site and SSL.** Pick the website or subdomain in hPanel and make sure SSL is active. The tracker always redirects to `https://`.
+2. **Database.** Under **Databases → Management**, create a MySQL database and note the full name, username and password.
+3. **Connect this repository.** Under **Websites → Manage → Advanced → GIT**, use `https://github.com/MULLET156/TDC-Lab-Tracker.git`, branch `main`, then **Deploy**. Turn on **Auto Deployment** so every push to `main` updates the site.
+4. **Create `config.php`.** In **Files → File Manager**, copy `config.sample.php` to `config.php` in the site folder and fill in the office password and database details. Use `localhost` for `DB_HOST`. Pick an office password of at least 12 characters; changing it later signs every device out.
+5. **Sign in and bring over your data.** On the claude.ai version, go to **Setup → Backup, import & export → Full backup (.json)**. On the hosted site, sign in, go to the same section, choose that file under **Import** and confirm the preview.
 
-## In the office (TrueNAS)
+## Dental Dashboard tiles (optional)
 
-It comes with the one-file install (`tdc-office.yaml`, see dental-office-suite's installer/INSTALL.md) as the part `lab`, added switched off: turn it on in **Dashboard → Settings → Modules**. Keys come from **Dashboard → Settings → Modules**; nobody edits a file. `truenas/compose.yaml` runs it on its own. It updates itself at night from this repo's releases.
+The Dental Dashboard can show three Lab Tracker tiles: **Due back this week**, **Late** and **Received, not checked**.
 
-## Open Dental check
+1. In the Lab Tracker, go to **Setup › Dashboard tiles** and tap **Turn on**. A tile code is made and copied.
+2. In the Dental Dashboard, go to **Settings › Other apps › Lab Tracker** and paste it.
 
-The module asks the gateway whether it reaches the demo or a real Open Dental (CONTRACT §1): every 5 seconds for the first 2 minutes after it starts or after a failed check, then every 5 minutes. When the whole suite restarts at once, patient pages work within seconds of the gateway coming up, and a failure is logged only once it has lasted 2 minutes.
+**Copy code** copies it again, **New code** replaces it (paste the new one into the Dashboard), and **Turn off** stops the tiles. The code is kept on the server, in a table the page can't read. If `TILE_TOKEN` is set in `config.php`, that one is used instead and can only be changed there.
 
-## What it stores
+Without `TILE_TOKEN` the tile addresses answer "not found". A wrong token gets "unauthorized". Tiles show counts, case types and due dates only, never a patient's name. Each item links to the case here, and staff still sign in to see who it is.
 
-Nothing from Open Dental is written to disk: lab cases are asked for when a page needs them and kept in memory for a minute. The tracker's own fields are in one file, `data/lab.json` (`/config/data/lab.json` on TrueNAS), keyed by Open Dental's LabCaseNum: case type, teeth, details, checklist with staff names, notes, lab messages and history. No patient names or other patient details are copied there. Photos are in `data/photos/<case number>/`. Each save keeps the previous copy as `lab.json.bak`; the office's TrueNAS snapshots back up the folder.
+## Open Dental sync (optional)
 
-## The old Hostinger app
+The office's Open Dental gateway (from [opendental-claude](https://github.com/MULLET156/opendental-claude), running on an office computer) keeps this tracker in step with Open Dental:
 
-The PHP app in [`hostinger/`](hostinger/README.md) is the Lab Tracker staff use today. Hostinger publishes only the `hostinger` branch, which a workflow (`.github/workflows/hostinger-deploy.yml`) keeps in step with that folder on every merge, so the module never reaches the website. After the switch it gets two exports for the module's Import and is then retired.
+- **Create the lab case in Open Dental.** Within a few minutes it appears here with the patient as first initial and last name, the lab, doctor, due date and delivery appointment. It arrives without a case type: open it, pick the case type under Case details, and its steps fill in.
+- **Log the steps here** as usual.
+- **When every step is checked off** (or the case is marked delivered), the gateway marks the lab case **checked** in Open Dental and adds "Lab case ready to deliver" to the delivery appointment's note.
+- **Outside-lab cases:** setting the sent date here also marks the case sent in Open Dental.
+- If Open Dental changes the patient, lab, doctor, sent, due or delivery date, the change shows up here and is written to the case's history. Edits made here stay until Open Dental changes that same field.
+
+What's sent here from the office: first initial and last name, and Open Dental's patient number (PatNum) when the gateway's `sendPatNum` setting is on. Never date of birth, chart number or other Open Dental record numbers. Cases are matched by a code that only the gateway can link back to Open Dental. Nothing on this site can reach into the office; the gateway starts every exchange.
+
+To turn it on:
+
+1. On the office gateway, run `node gateway/cli.js new-secret` and put the value in the gateway's `.env` as `LAB_SYNC_SECRET`.
+2. Add the same value to `config.php` here: `define('OD_SYNC_SECRET', '…');`
+3. In the gateway's `gateway.config.json`, add the `labSync` section with this site's address (`https://<your site>/od-sync.php`) and the first date to sync. See the gateway's `docs/lab-tracker-sync.md`.
+
+## Updating
+
+Edit the files and push to `main`. `config.php` and the database are never touched by a deploy.
+
+## Backups
+
+Use **Setup → Backup, import & export → Full backup** regularly and keep the file somewhere safe. It contains patient details and lab website passwords, so store it securely. Hostinger's own backups also cover the database.
+
+**Moving to the new Lab Tracker (module).** Two exports feed the module's **Settings → Import**: *Full backup (.json)* for the cases' own fields, then *Photos for the new Lab Tracker (.json)* for their photos (several files of about 20 MB if there are many; each photo carries only its case id, not its file name). Delete these files once they're imported.
 
 ## License
 
-Private to Toledo Dental Care.
+Copyright © 2026 Ryan A. Millet. **All rights reserved.** The code is public so it can be read, but it may not be copied, changed, sold or used without written permission. See [LICENSE](LICENSE).
